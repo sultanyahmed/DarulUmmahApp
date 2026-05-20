@@ -723,7 +723,7 @@ private fun Header(
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Darul Ummah Shadwell",
+                text = "Darul Ummah Jame Masjid",
                 color = Color.White,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
