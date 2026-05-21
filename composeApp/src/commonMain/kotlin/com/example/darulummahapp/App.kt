@@ -3687,11 +3687,11 @@ private fun extractDisplayedDate(html: String): CalendarDate? {
 private suspend fun fetchDarulUmmahRecentVideos(): List<YouTubeVideo> {
     repeat(2) { attempt ->
         runCatching {
-            parseYouTubeRecentVideos(fetchDarulUmmahYouTubeFeedXml())
+            parseYouTubeRecentVideosPage(fetchDarulUmmahYouTubeVideosPageHtml())
         }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
 
         runCatching {
-            parseYouTubeRecentVideosPage(fetchDarulUmmahYouTubeVideosPageHtml())
+            parseYouTubeRecentVideos(fetchDarulUmmahYouTubeFeedXml())
         }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
 
         if (attempt == 0) delay(750)
@@ -3774,7 +3774,7 @@ internal fun parseYouTubeRecentVideosPage(html: String): List<YouTubeVideo> {
             ?: return@forEach
         if (!seenVideoIds.add(videoId)) return@forEach
 
-        val title = Regex("\"lockupMetadataViewModel\":\\{\"title\":\\{\"content\":\"([^\"]+)\"")
+        val title = Regex("\"lockupMetadataViewModel\":\\{[\\s\\S]*?\"title\":\\{\"content\":\"((?:\\\\.|[^\"])*)\"")
             .find(item)
             ?.groupValues
             ?.getOrNull(1)
@@ -3796,7 +3796,59 @@ internal fun parseYouTubeRecentVideosPage(html: String): List<YouTubeVideo> {
         )
     }
 
+    return videos.ifEmpty { parseYouTubeVideosFromWatchLinks(html) }
+}
+
+private fun parseYouTubeVideosFromWatchLinks(html: String): List<YouTubeVideo> {
+    val videos = mutableListOf<YouTubeVideo>()
+    val seenVideoIds = mutableSetOf<String>()
+    val videoIdRegex = Regex("(?:\"videoId\":\"|/watch\\?v=)([A-Za-z0-9_-]{11})")
+
+    videoIdRegex.findAll(html).forEach { match ->
+        val videoId = match.groupValues[1]
+        if (!seenVideoIds.add(videoId)) return@forEach
+
+        val window = html.substring(
+            startIndex = match.range.first,
+            endIndex = minOf(html.length, match.range.first + 5_000),
+        )
+        val title = youtubeTitleFromWindow(window) ?: return@forEach
+        val publishedDate = Regex("\"content\":\"([^\"]+ ago)\"")
+            .find(window)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.let(::decodeJsonText)
+            .orEmpty()
+
+        videos += YouTubeVideo(
+            id = videoId,
+            title = title,
+            publishedDate = publishedDate,
+        )
+    }
+
     return videos
+}
+
+private fun youtubeTitleFromWindow(window: String): String? {
+    return Regex("\"lockupMetadataViewModel\":\\{[\\s\\S]*?\"title\":\\{\"content\":\"((?:\\\\.|[^\"])*)\"")
+        .find(window)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.let(::decodeJsonText)
+        ?.let(::decodeXmlText)
+        ?.takeIf { it.isLikelyYouTubeVideoTitle() }
+}
+
+private fun String.isLikelyYouTubeVideoTitle(): Boolean {
+    if (isBlank()) return false
+    return this !in setOf(
+        "Add to queue",
+        "Added",
+        "Save to playlist",
+        "Share",
+        "Watch Later",
+    )
 }
 
 private fun xmlTagValue(

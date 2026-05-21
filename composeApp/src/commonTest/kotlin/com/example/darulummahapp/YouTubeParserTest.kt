@@ -34,6 +34,44 @@ class YouTubeParserTest {
     }
 
     @Test
+    fun channelVideosPageParserReadsCurrentLockupMetadataShape() {
+        val html = """
+            <script>
+                "richItemRenderer":{"content":{"lockupViewModel":{
+                    "contentImage":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/vi/8vR9T9YI8CQ/hqdefault.jpg"}]}}},
+                    "rendererContext":{"commandContext":{"onTap":{"innertubeCommand":{"watchEndpoint":{"videoId":"8vR9T9YI8CQ"}}}}},
+                    "metadata":{"lockupMetadataViewModel":{"title":{"content":"Shaykh Abdlullah Al Mamun | Surah Taubah"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"334 views"}},{"text":{"content":"4 days ago"}}]}]}}}},
+                    "menuButton":{"buttonViewModel":{"title":{"content":"Add to queue"}}}
+                }}}
+            </script>
+        """.trimIndent()
+
+        val videos = parseYouTubeRecentVideosPage(html)
+
+        assertEquals(1, videos.size)
+        assertEquals("8vR9T9YI8CQ", videos[0].id)
+        assertEquals("Shaykh Abdlullah Al Mamun | Surah Taubah", videos[0].title)
+        assertEquals("4 days ago", videos[0].publishedDate)
+    }
+
+    @Test
+    fun channelVideosPageParserFallsBackToWatchLinks() {
+        val html = """
+            <script>
+                "watchEndpoint":{"videoId":"DfcNxIpSqnY"}
+                "metadata":{"lockupMetadataViewModel":{"title":{"content":"Midnight Mujawwad | Shaykh Mohammad Salem Amer"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"91 views"}},{"text":{"content":"8 days ago"}}]}]}}}}
+            </script>
+        """.trimIndent()
+
+        val videos = parseYouTubeRecentVideosPage(html)
+
+        assertEquals(1, videos.size)
+        assertEquals("DfcNxIpSqnY", videos[0].id)
+        assertEquals("Midnight Mujawwad | Shaykh Mohammad Salem Amer", videos[0].title)
+        assertEquals("8 days ago", videos[0].publishedDate)
+    }
+
+    @Test
     fun liveParserReadsWatchCanonicalWhenChannelIsLive() {
         val html = """
             <html>
