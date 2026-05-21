@@ -84,6 +84,13 @@ import darulummahapp.composeapp.generated.resources.hall_hire_2
 import darulummahapp.composeapp.generated.resources.hall_hire_3
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -3755,6 +3762,8 @@ private fun parseYouTubeRecentVideos(feedXml: String): List<YouTubeVideo> {
 }
 
 internal fun parseYouTubeRecentVideosPage(html: String): List<YouTubeVideo> {
+    parseYouTubeInitialDataVideos(html).takeIf { it.isNotEmpty() }?.let { return it }
+
     val videos = mutableListOf<YouTubeVideo>()
     val seenVideoIds = mutableSetOf<String>()
     val itemRegex = Regex(
@@ -3798,6 +3807,83 @@ internal fun parseYouTubeRecentVideosPage(html: String): List<YouTubeVideo> {
 
     return videos.ifEmpty { parseYouTubeVideosFromWatchLinks(html) }
 }
+
+private fun parseYouTubeInitialDataVideos(html: String): List<YouTubeVideo> {
+    val initialData = extractYouTubeInitialDataJson(html) ?: return emptyList()
+    val root = runCatching { Json.parseToJsonElement(initialData) }.getOrNull() ?: return emptyList()
+    val videos = mutableListOf<YouTubeVideo>()
+    val seenVideoIds = mutableSetOf<String>()
+
+    fun collect(element: JsonElement) {
+        when (element) {
+            is JsonObject -> {
+                element["lockupViewModel"]?.let { lockup ->
+                    parseYouTubeLockupVideo(lockup)?.let { video ->
+                        if (seenVideoIds.add(video.id)) {
+                            videos += video
+                        }
+                    }
+                }
+                element.values.forEach(::collect)
+            }
+            is JsonArray -> element.forEach(::collect)
+            else -> Unit
+        }
+    }
+
+    collect(root)
+    return videos
+}
+
+private fun extractYouTubeInitialDataJson(html: String): String? {
+    val marker = "var ytInitialData = "
+    val start = html.indexOf(marker).takeIf { it >= 0 }?.plus(marker.length) ?: return null
+    val end = html.indexOf(";</script>", start).takeIf { it > start } ?: return null
+    return html.substring(start, end)
+}
+
+private fun parseYouTubeLockupVideo(lockup: JsonElement): YouTubeVideo? {
+    val videoId = firstJsonString(lockup) { value ->
+        value.length == 11 && value.all { it.isLetterOrDigit() || it == '_' || it == '-' }
+    } ?: return null
+    val title = lockup.jsonObjectOrNull()
+        ?.get("metadata")
+        ?.jsonObjectOrNull()
+        ?.get("lockupMetadataViewModel")
+        ?.jsonObjectOrNull()
+        ?.get("title")
+        ?.jsonObjectOrNull()
+        ?.get("content")
+        ?.jsonPrimitive
+        ?.contentOrNull
+        ?.let(::decodeJsonText)
+        ?.let(::decodeXmlText)
+        ?.takeIf { it.isLikelyYouTubeVideoTitle() }
+        ?: return null
+    val publishedDate = firstJsonString(lockup) { value ->
+        value.endsWith(" ago") && !value.contains("views", ignoreCase = true)
+    }?.let(::decodeJsonText).orEmpty()
+
+    return YouTubeVideo(
+        id = videoId,
+        title = title,
+        publishedDate = publishedDate,
+    )
+}
+
+private fun firstJsonString(
+    element: JsonElement,
+    predicate: (String) -> Boolean,
+): String? {
+    return when (element) {
+        is JsonPrimitive -> element.contentOrNull?.takeIf(predicate)
+        is JsonObject -> element.values.firstNotNullOfOrNull { firstJsonString(it, predicate) }
+        is JsonArray -> element.firstNotNullOfOrNull { firstJsonString(it, predicate) }
+        else -> null
+    }
+}
+
+private fun JsonElement.jsonObjectOrNull(): JsonObject? = this as? JsonObject
 
 private fun parseYouTubeVideosFromWatchLinks(html: String): List<YouTubeVideo> {
     val videos = mutableListOf<YouTubeVideo>()
