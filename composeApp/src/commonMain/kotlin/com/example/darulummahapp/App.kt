@@ -1278,6 +1278,7 @@ private fun DonateScreen() {
     var amount by rememberSaveable { mutableStateOf("") }
     var giftAidConsent by rememberSaveable { mutableStateOf(false) }
     var optionalNote by rememberSaveable { mutableStateOf("") }
+    var paymentOpened by rememberSaveable { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
 
@@ -1356,9 +1357,9 @@ private fun DonateScreen() {
             }
             Text(
                 text = if (giftAidConsent) {
-                    "Gift Aid declaration timestamp will be recorded when you submit."
+                    "Gift Aid declaration timestamp will be recorded after payment."
                 } else {
-                    "Gift Aid declined. You can still continue to SumUp after the donation record is saved."
+                    "Gift Aid declined. You can still continue to SumUp."
                 },
                 color = colors.muted,
                 fontSize = 12.sp,
@@ -1372,9 +1373,11 @@ private fun DonateScreen() {
                 minLines = 2,
             )
             status?.let {
+                val isPositiveStatus = it.contains("saved", ignoreCase = true) ||
+                    it.contains("opening", ignoreCase = true)
                 Text(
                     text = it,
-                    color = if (it.contains("saved", ignoreCase = true)) Green700 else Alert,
+                    color = if (isPositiveStatus) Green700 else Alert,
                     fontSize = 13.sp,
                 )
             }
@@ -1393,34 +1396,59 @@ private fun DonateScreen() {
                         status = validationError
                         return@Button
                     }
-                    isSubmitting = true
-                    status = "Saving donation record..."
-                    scope.launch {
-                        try {
-                            val response = donationRepository.createDonation(
-                                DonationDraft(
-                                    fullName = fullName.trim(),
-                                    email = email.trim(),
-                                    homeAddress = homeAddress.trim(),
-                                    postcode = postcode.trim(),
-                                    amount = parsedAmount ?: 0.0,
-                                    giftAidConsent = giftAidConsent,
-                                    optionalNote = optionalNote.trim().ifBlank { null },
-                                ),
-                            )
-                            status = "Donation saved. Reference: ${response.donationReference}"
-                            openExternalUrl(response.paymentLink)
-                        } catch (error: Throwable) {
-                            status = error.message ?: "Could not save the donation record."
-                        } finally {
-                            isSubmitting = false
-                        }
-                    }
+                    paymentOpened = true
+                    status = "Opening SumUp. Return here after payment to save the donation record."
+                    openExternalUrl(donationRepository.paymentLink)
                 },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !isSubmitting,
             ) {
-                Text(if (isSubmitting) "Saving..." else "Continue to SumUp")
+                Text("Continue to SumUp")
+            }
+            if (paymentOpened) {
+                Button(
+                    onClick = {
+                        val parsedAmount = amount.toDoubleOrNull()
+                        val validationError = validateDonationForm(
+                            fullName = fullName,
+                            email = email,
+                            homeAddress = homeAddress,
+                            postcode = postcode,
+                            amount = parsedAmount,
+                            giftAidConsent = giftAidConsent,
+                        )
+                        if (validationError != null) {
+                            status = validationError
+                            return@Button
+                        }
+                        isSubmitting = true
+                        status = "Saving paid donation record..."
+                        scope.launch {
+                            try {
+                                val response = donationRepository.createDonation(
+                                    DonationDraft(
+                                        fullName = fullName.trim(),
+                                        email = email.trim(),
+                                        homeAddress = homeAddress.trim(),
+                                        postcode = postcode.trim(),
+                                        amount = parsedAmount ?: 0.0,
+                                        giftAidConsent = giftAidConsent,
+                                        optionalNote = optionalNote.trim().ifBlank { null },
+                                    ),
+                                )
+                                status = "Paid donation saved. Reference: ${response.donationReference}"
+                            } catch (error: Throwable) {
+                                status = error.message ?: "Could not save the donation record."
+                            } finally {
+                                isSubmitting = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isSubmitting,
+                ) {
+                    Text(if (isSubmitting) "Saving..." else "I have paid - save donation record")
+                }
             }
         }
     }

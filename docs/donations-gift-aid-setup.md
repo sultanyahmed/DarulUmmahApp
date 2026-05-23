@@ -42,6 +42,8 @@ The Donate tab asks for:
 - Gift Aid consent
 - optional note
 
+The app does not save donor or Gift Aid details when the donor first taps `Continue to SumUp`. That button only opens the hosted SumUp payment page. The donor record and Gift Aid declaration are sent to Supabase only after the donor returns to the app and confirms the SumUp payment has been completed.
+
 Validation:
 
 - donation amount must be greater than 0
@@ -62,6 +64,8 @@ Create donation:
 ```bash
 POST /functions/v1/donations?action=create
 ```
+
+This endpoint should be called only after payment has been completed or explicitly confirmed by the donor. It stores the donation audit row and, when consent is true, the Gift Aid declaration row needed for HMRC records.
 
 Manual SumUp sync:
 

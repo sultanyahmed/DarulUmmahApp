@@ -40,9 +40,13 @@ private val donationsJson = Json {
 
 private val donationHttpClient = HttpClient()
 
+private const val defaultSumUpPaymentLink = "https://pay.sumup.com/b2c/Q3XVB1B0"
+
 class DonationRepository(
     private val config: SupabaseProjectConfig = loadSupabaseProjectConfig(),
 ) {
+    val paymentLink: String = defaultSumUpPaymentLink
+
     suspend fun createDonation(draft: DonationDraft): DonationCreateResponse {
         require(config.isConfigured) { "Supabase configuration is missing." }
         val functionsUrl = requireNotNull(config.functionsUrl) {
