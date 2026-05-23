@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1268,28 +1269,181 @@ private fun YouTubeScreen() {
 @Composable
 private fun DonateScreen() {
     val colors = LocalAppColors.current
+    val scope = rememberCoroutineScope()
+    val donationRepository = remember { DonationRepository() }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var homeAddress by rememberSaveable { mutableStateOf("") }
+    var postcode by rememberSaveable { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var giftAidConsent by rememberSaveable { mutableStateOf(false) }
+    var optionalNote by rememberSaveable { mutableStateOf("") }
+    var status by remember { mutableStateOf<String?>(null) }
+    var isSubmitting by remember { mutableStateOf(false) }
+
     InfoCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionTitle("Donate")
             Text(
-                text = "Support Darul Ummah Shadwell with a one-off or regular donation.",
+                text = "Complete this form first, then continue to the secure SumUp payment page.",
                 color = colors.muted,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             )
+            OutlinedTextField(
+                value = fullName,
+                onValueChange = { fullName = it },
+                label = { Text("Full name") },
+                modifier = Modifier.fillMaxWidth(),
+                colors = announcementFieldColors(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it },
+                label = { Text("Email") },
+                modifier = Modifier.fillMaxWidth(),
+                colors = announcementFieldColors(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = homeAddress,
+                onValueChange = { homeAddress = it },
+                label = { Text("Home address") },
+                modifier = Modifier.fillMaxWidth(),
+                colors = announcementFieldColors(),
+                minLines = 2,
+            )
+            OutlinedTextField(
+                value = postcode,
+                onValueChange = { postcode = it.uppercase() },
+                label = { Text("Postcode") },
+                modifier = Modifier.fillMaxWidth(),
+                colors = announcementFieldColors(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = amount,
+                onValueChange = { input ->
+                    amount = input.filter { it.isDigit() || it == '.' }.take(10)
+                },
+                label = { Text("Donation amount") },
+                prefix = { Text("£") },
+                modifier = Modifier.fillMaxWidth(),
+                colors = announcementFieldColors(),
+                singleLine = true,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.cardAlt)
+                    .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                    .clickable { giftAidConsent = !giftAidConsent }
+                    .padding(end = 10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Checkbox(
+                    checked = giftAidConsent,
+                    onCheckedChange = { giftAidConsent = it },
+                )
+                Text(
+                    text = "I am a UK taxpayer and want this donation to be treated as a Gift Aid donation. I understand I must pay enough UK Income Tax or Capital Gains Tax to cover the Gift Aid claimed.",
+                    color = colors.text,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 12.dp),
+                )
+            }
             Text(
-                text = "Complete your donation securely on SumUp's payment page.",
+                text = if (giftAidConsent) {
+                    "Gift Aid declaration timestamp will be recorded when you submit."
+                } else {
+                    "Gift Aid declined. You can still continue to SumUp after the donation record is saved."
+                },
                 color = colors.muted,
                 fontSize = 12.sp,
             )
-            Button(
-                onClick = { openExternalUrl(DarulUmmahDonationUrl) },
+            OutlinedTextField(
+                value = optionalNote,
+                onValueChange = { optionalNote = it },
+                label = { Text("Optional note") },
                 modifier = Modifier.fillMaxWidth(),
+                colors = announcementFieldColors(),
+                minLines = 2,
+            )
+            status?.let {
+                Text(
+                    text = it,
+                    color = if (it.contains("saved", ignoreCase = true)) Green700 else Alert,
+                    fontSize = 13.sp,
+                )
+            }
+            Button(
+                onClick = {
+                    val parsedAmount = amount.toDoubleOrNull()
+                    val validationError = validateDonationForm(
+                        fullName = fullName,
+                        email = email,
+                        homeAddress = homeAddress,
+                        postcode = postcode,
+                        amount = parsedAmount,
+                        giftAidConsent = giftAidConsent,
+                    )
+                    if (validationError != null) {
+                        status = validationError
+                        return@Button
+                    }
+                    isSubmitting = true
+                    status = "Saving donation record..."
+                    scope.launch {
+                        try {
+                            val response = donationRepository.createDonation(
+                                DonationDraft(
+                                    fullName = fullName.trim(),
+                                    email = email.trim(),
+                                    homeAddress = homeAddress.trim(),
+                                    postcode = postcode.trim(),
+                                    amount = parsedAmount ?: 0.0,
+                                    giftAidConsent = giftAidConsent,
+                                    optionalNote = optionalNote.trim().ifBlank { null },
+                                ),
+                            )
+                            status = "Donation saved. Reference: ${response.donationReference}"
+                            openExternalUrl(response.paymentLink)
+                        } catch (error: Throwable) {
+                            status = error.message ?: "Could not save the donation record."
+                        } finally {
+                            isSubmitting = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isSubmitting,
             ) {
-                Text("Donate securely with SumUp")
+                Text(if (isSubmitting) "Saving..." else "Continue to SumUp")
             }
         }
     }
+}
+
+private fun validateDonationForm(
+    fullName: String,
+    email: String,
+    homeAddress: String,
+    postcode: String,
+    amount: Double?,
+    giftAidConsent: Boolean,
+): String? {
+    if (fullName.isBlank() || email.isBlank() || homeAddress.isBlank() || postcode.isBlank()) {
+        return "Enter full name, email, home address, and postcode."
+    }
+    if (amount == null || amount <= 0.0) {
+        return "Donation amount must be greater than 0."
+    }
+    if (giftAidConsent && (fullName.isBlank() || homeAddress.isBlank() || postcode.isBlank())) {
+        return "Gift Aid requires full name, home address, postcode, and checkbox consent."
+    }
+    return null
 }
 
 @Composable

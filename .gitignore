@@ -5,6 +5,9 @@
 xcuserdata
 !src/**/build/
 local.properties
+.env
+.env.*
+!.env.example
 *.jks
 *.keystore
 supabase/.temp/
