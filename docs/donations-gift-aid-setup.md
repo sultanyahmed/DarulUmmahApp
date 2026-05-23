@@ -13,6 +13,8 @@ Tables:
 - `payment_transactions`: raw and matched SumUp transaction records for reconciliation.
 - pending donations older than `DONATION_UNMATCHED_AFTER_DAYS` are marked `unmatched` during sync and can still be matched by a later sync.
 
+If the Gift Aid table is missing from a Supabase project that already has the donation tables, apply `supabase/migrations/202605230003_ensure_gift_aid_declarations_table.sql`. It creates `public.gift_aid_declarations` with the same migration style as the announcements table, but keeps access restricted to the Edge Function service role because it stores donor addresses and HMRC declaration records.
+
 Payment statuses:
 
 - `pending`
