@@ -11,6 +11,13 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, OPTIONS, POST",
 };
 
+function jsonResponse(body: unknown, status: number) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
 type DonationStatus = "pending" | "paid" | "failed" | "unmatched" | "refunded";
 type DonationRow = {
   id: string;
@@ -443,7 +450,11 @@ function serviceSupabase() {
 function secretKeyFromJson() {
   const raw = Deno.env.get("SUPABASE_SECRET_KEYS");
   if (!raw) return null;
-  return JSON.parse(raw).default as string | undefined ?? null;
+  try {
+    return JSON.parse(raw).default as string | undefined ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function assertAdmin(request: Request) {
@@ -535,11 +546,4 @@ function formatMoney(value: number) {
 function previousMonthLabel() {
   const range = previousMonthRange();
   return new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(range.from));
-}
-
-function jsonResponse(body: unknown, status: number) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
 }
