@@ -383,11 +383,11 @@ async function emailMonthlyGiftAidCsv() {
     body: JSON.stringify({
       from: fromEmail,
       to: [csvRecipientEmail],
-      subject: `Darul Ummah Gift Aid CSV - ${previousMonthLabel()}`,
-      text: "Attached is the monthly paid Gift Aid donations CSV for HMRC records.",
+      subject: `Darul Ummah HMRC Gift Aid CSV - ${previousMonthLabel()}`,
+      text: "Attached is the monthly paid Gift Aid donations CSV for HMRC records. It includes the HMRC schedule fields plus app audit references.",
       attachments: [
         {
-          filename: `gift-aid-${previousMonthLabel().toLowerCase().replaceAll(" ", "-")}.csv`,
+          filename: `hmrc-gift-aid-${previousMonthLabel().toLowerCase().replaceAll(" ", "-")}.csv`,
           content: csvBase64,
         },
       ],
@@ -403,13 +403,14 @@ async function buildGiftAidCsv(range?: { from: string; to: string }) {
   const supabase = serviceSupabase();
   let query = supabase
     .from("donations")
-    .select("donor_full_name,donor_home_address,donor_postcode,donor_email,donation_amount,created_at,gift_aid_consent,sumup_transaction_id,donation_reference,payment_status")
+    .select("donor_full_name,donor_home_address,donor_postcode,donor_email,donation_amount,created_at,payment_date,gift_aid_consent,sumup_transaction_id,donation_reference,payment_status")
     .eq("payment_status", "paid")
     .eq("gift_aid_consent", true)
-    .order("created_at", { ascending: true });
+    .order("payment_date", { ascending: true, nullsFirst: false })
+    .limit(1000);
 
   if (range) {
-    query = query.gte("created_at", range.from).lt("created_at", range.to);
+    query = query.gte("payment_date", range.from).lt("payment_date", range.to);
   }
 
   const { data, error } = await query;
@@ -434,18 +435,18 @@ async function buildGiftAidCsv(range?: { from: string; to: string }) {
 
   const rows = [
     [
-      "donor full name",
       "HMRC title",
       "HMRC first name or initial",
       "HMRC last name",
-      "address",
       "HMRC house name or number",
-      "postcode",
-      "email",
-      "donation amount",
-      "donation date",
+      "HMRC postcode",
       "HMRC donation date DD/MM/YY",
       "HMRC donation amount",
+      "donor full name",
+      "address",
+      "email",
+      "donation amount",
+      "payment date",
       "Gift Aid consent true/false",
       "declaration timestamp",
       "declaration text",
@@ -457,19 +458,20 @@ async function buildGiftAidCsv(range?: { from: string; to: string }) {
     ...claimableRows.map((row) => {
       const nameParts = splitDonorName(row.donor_full_name);
       const declaration = declarationByReference.get(row.donation_reference)!;
+      const donationDate = row.payment_date ?? row.created_at;
       return [
-      row.donor_full_name,
       nameParts.title,
       nameParts.firstNameOrInitial,
       nameParts.lastName,
-      row.donor_home_address,
       houseNameOrNumber(row.donor_home_address),
-      row.donor_postcode,
-      row.donor_email,
-      row.donation_amount,
-      row.created_at,
-      formatDateDdMmYy(row.created_at),
+      formatPostcode(row.donor_postcode),
+      formatDateDdMmYy(donationDate),
       formatMoney(row.donation_amount),
+      row.donor_full_name,
+      row.donor_home_address,
+      row.donor_email,
+      formatMoney(row.donation_amount),
+      donationDate,
       row.gift_aid_consent,
       declaration.declaration_timestamp,
       declaration.declaration_text,
@@ -640,6 +642,13 @@ function houseNameOrNumber(address: string) {
   const firstLine = address.split(/\r?\n|,/)[0]?.trim() ?? address.trim();
   const match = /^(\d+[A-Za-z]?)\b/.exec(firstLine);
   return (match?.[1] ?? firstLine).slice(0, 40);
+}
+
+function formatPostcode(postcode: string) {
+  const compact = postcode.toUpperCase().replace(/\s+/g, "");
+  if (compact === "X") return "X";
+  if (compact.length <= 3) return compact;
+  return `${compact.slice(0, -3)} ${compact.slice(-3)}`;
 }
 
 function formatDateDdMmYy(value: string) {

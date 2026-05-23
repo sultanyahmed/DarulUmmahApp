@@ -102,22 +102,22 @@ POST /functions/v1/donations?action=month-end
 x-donations-admin-token: <DONATIONS_ADMIN_TOKEN>
 ```
 
-The CSV export includes only paid donations with Gift Aid consent.
+The CSV export includes only paid donations with Gift Aid consent and a stored declaration. Each monthly file is capped at 1,000 rows to match the HMRC Charities Online Gift Aid schedule limit.
 
 CSV columns:
 
-- donor full name
 - HMRC title
 - HMRC first name or initial
 - HMRC last name
-- address
 - HMRC house name or number
-- postcode
-- email
-- donation amount
-- donation date
+- HMRC postcode
 - HMRC donation date DD/MM/YY
 - HMRC donation amount
+- donor full name
+- address
+- email
+- donation amount
+- payment date
 - Gift Aid consent true/false
 - declaration timestamp
 - declaration text
@@ -126,7 +126,7 @@ CSV columns:
 - donation reference
 - payment status
 
-The export filters to paid donations with Gift Aid consent and a stored Gift Aid declaration. It includes the donor details and HMRC-shaped helper fields needed for the Charities Online schedule spreadsheet, while keeping the full app audit fields in the same CSV.
+The export filters to paid donations with Gift Aid consent and a stored Gift Aid declaration. It includes the required HMRC schedule fields first, then keeps donor email, declaration, SumUp transaction, donation reference, and payment status audit fields in the same CSV. The donation date is taken from `payment_date` so the HMRC schedule reflects when the verified SumUp payment was made.
 
 ## Supabase Queries
 
