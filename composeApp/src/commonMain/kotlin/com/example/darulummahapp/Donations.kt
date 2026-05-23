@@ -17,6 +17,7 @@ data class DonationDraft(
     val postcode: String,
     val amount: Double,
     val giftAidConsent: Boolean,
+    val sumUpTransactionId: String,
     val optionalNote: String? = null,
 )
 

@@ -1,6 +1,6 @@
 # Donations and Gift Aid
 
-This app uses SumUp Payment Links for payment collection. The Kotlin app never receives a SumUp API key. It saves the donor record through the Supabase Edge Function first, then opens the existing SumUp Payment Link.
+This app uses SumUp Payment Links for payment collection. The Kotlin app never receives a SumUp API key. It opens the existing SumUp Payment Link first, then sends the donor form and SumUp transaction ID to the Supabase Edge Function for server-side verification before anything is stored.
 
 ## Database Schema
 
@@ -41,8 +41,15 @@ The Donate tab asks for:
 - donation amount
 - Gift Aid consent
 - optional note
+- SumUp transaction ID after payment
 
-The app does not save donor or Gift Aid details when the donor first taps `Continue to SumUp`. That button only opens the hosted SumUp payment page. The donor record and Gift Aid declaration are sent to Supabase only after the donor returns to the app and confirms the SumUp payment has been completed.
+The app does not save donor or Gift Aid details when the donor first taps `Continue to SumUp`. That button only opens the hosted SumUp payment page and schedules a local reminder notification asking the donor to return to the app and enter the SumUp transaction ID from the receipt.
+
+After the donor enters the SumUp transaction ID, the Edge Function retrieves the transaction from SumUp using the server-side `SUMUP_API_KEY`. The donation is saved only if SumUp reports a paid GBP transaction, the amount matches the form, and the payer email matches when SumUp provides one. The successful request stores linked rows across:
+
+- `donations`: paid donation audit row with `sumup_transaction_id`
+- `gift_aid_declarations`: Gift Aid row linked by `donation_id` and `donation_reference`, when consent is true
+- `payment_transactions`: raw SumUp transaction row linked to the same `donation_id` and `donation_reference`
 
 Validation:
 
@@ -65,7 +72,7 @@ Create donation:
 POST /functions/v1/donations?action=create
 ```
 
-This endpoint should be called only after payment has been completed or explicitly confirmed by the donor. It stores the donation audit row and, when consent is true, the Gift Aid declaration row needed for HMRC records.
+This endpoint should be called only after payment has been completed and the donor has entered the SumUp transaction ID. It verifies the transaction with SumUp before storing the donation audit row, linked payment transaction row, and, when consent is true, the Gift Aid declaration row needed for HMRC records.
 
 Manual SumUp sync:
 

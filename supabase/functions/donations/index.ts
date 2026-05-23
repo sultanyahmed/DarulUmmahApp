@@ -60,6 +60,16 @@ type SumUpTransaction = {
   foreign_transaction_id?: string;
   reference?: string;
 };
+type VerifiedDonationInput = {
+  fullName: string;
+  email: string;
+  homeAddress: string;
+  postcode: string;
+  amount: number;
+  giftAidConsent: boolean;
+  optionalNote: string;
+  sumUpTransactionId: string;
+};
 
 type Database = {
   public: {
@@ -131,22 +141,46 @@ Deno.serve(async (request) => {
 
 async function createDonation(request: Request) {
   const body = await readJsonBody(request);
-  const fullName = stringValue(body.fullName);
-  const email = stringValue(body.email).toLowerCase();
-  const homeAddress = stringValue(body.homeAddress);
-  const postcode = stringValue(body.postcode).toUpperCase();
-  const amount = Number(body.amount);
-  const giftAidConsent = Boolean(body.giftAidConsent);
-  const optionalNote = stringValue(body.optionalNote);
+  const input: VerifiedDonationInput = {
+    fullName: stringValue(body.fullName),
+    email: stringValue(body.email).toLowerCase(),
+    homeAddress: stringValue(body.homeAddress),
+    postcode: stringValue(body.postcode).toUpperCase(),
+    amount: Number(body.amount),
+    giftAidConsent: Boolean(body.giftAidConsent),
+    optionalNote: stringValue(body.optionalNote),
+    sumUpTransactionId: stringValue(body.sumUpTransactionId),
+  };
 
-  if (!fullName || !email || !homeAddress || !postcode || !Number.isFinite(amount) || amount <= 0) {
+  if (!input.fullName || !input.email || !input.homeAddress || !input.postcode || !Number.isFinite(input.amount) || input.amount <= 0) {
     throw new Error("Enter full name, email, address, postcode, and a donation amount greater than 0.");
   }
-  if (giftAidConsent && (!fullName || !homeAddress || !postcode)) {
+  if (input.giftAidConsent && (!input.fullName || !input.homeAddress || !input.postcode)) {
     throw new Error("Gift Aid requires full name, home address, postcode, and consent.");
+  }
+  if (!input.sumUpTransactionId) {
+    throw new Error("Enter the SumUp transaction ID from the payment receipt.");
   }
 
   const supabase = serviceSupabase();
+  const transaction = await retrieveSumUpTransaction(input.sumUpTransactionId);
+  verifyDonationMatchesTransaction(input, transaction);
+  const providerTransactionId = providerTransactionIdentifier(transaction);
+  if (!providerTransactionId) {
+    throw new Error("SumUp did not return a usable transaction ID.");
+  }
+
+  const { data: existingTransaction, error: existingTransactionError } = await supabase
+    .from("payment_transactions")
+    .select("donation_id,donation_reference")
+    .eq("provider", "sumup")
+    .eq("provider_transaction_id", providerTransactionId)
+    .maybeSingle();
+  if (existingTransactionError) throw new Error(existingTransactionError.message);
+  if (existingTransaction?.donation_id || existingTransaction?.donation_reference) {
+    throw new Error("This SumUp transaction has already been linked to a donation.");
+  }
+
   const donationReference = createDonationReference();
   const paymentLink = Deno.env.get("SUMUP_PAYMENT_LINK") ?? defaultPaymentLink;
   const declarationTimestamp = new Date().toISOString();
@@ -155,14 +189,17 @@ async function createDonation(request: Request) {
     .from("donations")
     .insert({
       donation_reference: donationReference,
-      donor_full_name: fullName,
-      donor_email: email,
-      donor_home_address: homeAddress,
-      donor_postcode: postcode,
-      donation_amount: roundMoney(amount),
-      gift_aid_consent: giftAidConsent,
-      optional_note: optionalNote || null,
-      payment_status: "pending",
+      donor_full_name: input.fullName,
+      donor_email: input.email,
+      donor_home_address: input.homeAddress,
+      donor_postcode: input.postcode,
+      donation_amount: roundMoney(input.amount),
+      gift_aid_consent: input.giftAidConsent,
+      optional_note: input.optionalNote || null,
+      payment_status: "paid",
+      sumup_transaction_id: providerTransactionId,
+      payment_date: transaction.timestamp ?? transaction.transaction_date ?? transaction.local_time ?? new Date().toISOString(),
+      payment_amount: transactionAmount(transaction),
       sumup_payment_link: paymentLink,
     })
     .select("id,donation_reference,sumup_payment_link")
@@ -170,29 +207,89 @@ async function createDonation(request: Request) {
 
   if (donationError) throw new Error(donationError.message);
 
-  if (giftAidConsent) {
-    const retentionUntil = new Date();
-    retentionUntil.setUTCFullYear(retentionUntil.getUTCFullYear() + 6);
-    const { error: giftAidError } = await supabase.from("gift_aid_declarations").insert({
-      donation_id: donation.id,
+  try {
+    if (input.giftAidConsent) {
+      const retentionUntil = new Date();
+      retentionUntil.setUTCFullYear(retentionUntil.getUTCFullYear() + 6);
+      const { error: giftAidError } = await supabase.from("gift_aid_declarations").insert({
+        donation_id: donation.id,
+        donation_reference: donationReference,
+        donor_full_name: input.fullName,
+        donor_home_address: input.homeAddress,
+        donor_postcode: input.postcode,
+        donor_email: input.email,
+        declaration_text: giftAidDeclarationText,
+        declaration_timestamp: declarationTimestamp,
+        consent: true,
+        hmrc_retention_until: retentionUntil.toISOString().slice(0, 10),
+      });
+      if (giftAidError) throw new Error(giftAidError.message);
+    }
+    await upsertPaymentTransaction(supabase, transaction, {
+      id: donation.id,
       donation_reference: donationReference,
-      donor_full_name: fullName,
-      donor_home_address: homeAddress,
-      donor_postcode: postcode,
-      donor_email: email,
-      declaration_text: giftAidDeclarationText,
-      declaration_timestamp: declarationTimestamp,
-      consent: true,
-      hmrc_retention_until: retentionUntil.toISOString().slice(0, 10),
-    });
-    if (giftAidError) throw new Error(giftAidError.message);
+      donor_full_name: input.fullName,
+      donor_email: input.email,
+      donor_home_address: input.homeAddress,
+      donor_postcode: input.postcode,
+      donation_amount: roundMoney(input.amount),
+      gift_aid_consent: input.giftAidConsent,
+      optional_note: input.optionalNote || null,
+      payment_status: "paid",
+      sumup_transaction_id: providerTransactionId,
+      payment_date: transaction.timestamp ?? transaction.transaction_date ?? transaction.local_time ?? null,
+      payment_amount: transactionAmount(transaction),
+      sumup_payment_link: donation.sumup_payment_link,
+      created_at: new Date().toISOString(),
+    }, "paid");
+  } catch (error) {
+    await supabase.from("donations").delete().eq("id", donation.id);
+    throw error;
   }
 
   return jsonResponse({
     donationReference,
-    declarationTimestamp: giftAidConsent ? declarationTimestamp : null,
+    declarationTimestamp: input.giftAidConsent ? declarationTimestamp : null,
     paymentLink: donation.sumup_payment_link,
+    sumUpTransactionId: providerTransactionId,
   }, 201);
+}
+
+async function retrieveSumUpTransaction(transactionId: string) {
+  const sumupApiKey = requiredEnv("SUMUP_API_KEY");
+  const endpoint = new URL("https://api.sumup.com/v0.1/me/transactions");
+  const parameterName = looksLikeUuid(transactionId) ? "id" : "transaction_code";
+  endpoint.searchParams.set(parameterName, transactionId);
+
+  const response = await fetch(endpoint, {
+    headers: { Authorization: `Bearer ${sumupApiKey}` },
+  });
+  if (!response.ok) {
+    throw new Error(`Could not verify SumUp transaction. SumUp returned HTTP ${response.status}.`);
+  }
+  return await response.json() as SumUpTransaction;
+}
+
+function verifyDonationMatchesTransaction(input: VerifiedDonationInput, transaction: SumUpTransaction) {
+  const status = mapSumUpStatus(transaction);
+  if (status !== "paid") {
+    throw new Error("The SumUp transaction is not marked as paid.");
+  }
+
+  const verifiedAmount = transactionAmount(transaction);
+  if (verifiedAmount == null || Math.abs(verifiedAmount - roundMoney(input.amount)) >= 0.01) {
+    throw new Error("The SumUp transaction amount does not match the donation amount.");
+  }
+
+  const currency = (transaction.currency ?? "GBP").toUpperCase();
+  if (currency !== "GBP") {
+    throw new Error("The SumUp transaction currency must be GBP.");
+  }
+
+  const payerEmail = (transaction.email ?? transaction.user ?? "").trim().toLowerCase();
+  if (payerEmail && payerEmail !== input.email) {
+    throw new Error("The SumUp transaction email does not match the donation email.");
+  }
 }
 
 async function syncSumUpTransactions() {
@@ -249,14 +346,15 @@ async function syncSumUpTransactions() {
   const stalePendingBefore = new Date(
     Date.now() - Math.max(1, unmatchedAfterDays) * 24 * 60 * 60 * 1000,
   ).toISOString();
-  const { count: stalePendingMarked } = await supabase
+  const { data: stalePendingRows, error: stalePendingError } = await supabase
     .from("donations")
     .update({ payment_status: "unmatched" })
     .eq("payment_status", "pending")
     .lt("created_at", stalePendingBefore)
-    .select("id", { count: "exact", head: true });
+    .select("id");
+  if (stalePendingError) throw new Error(stalePendingError.message);
 
-  return jsonResponse({ synced: transactions.length, matched, unmatched, stalePendingMarked }, 200);
+  return jsonResponse({ synced: transactions.length, matched, unmatched, stalePendingMarked: stalePendingRows?.length ?? 0 }, 200);
 }
 
 async function exportGiftAidCsv() {
@@ -392,10 +490,10 @@ async function upsertPaymentTransaction(
   donation: DonationRow | null,
   status: DonationStatus,
 ) {
-  const providerTransactionId = transaction.id ?? transaction.transaction_id ?? transaction.transaction_code;
+  const providerTransactionId = providerTransactionIdentifier(transaction);
   if (!providerTransactionId) return;
 
-  await supabase.from("payment_transactions").upsert({
+  const { error } = await supabase.from("payment_transactions").upsert({
     donation_id: donation?.id ?? null,
     donation_reference: donation?.donation_reference ?? null,
     provider: "sumup",
@@ -403,12 +501,13 @@ async function upsertPaymentTransaction(
     provider_transaction_code: transaction.transaction_code ?? null,
     provider_status: transaction.simple_status ?? transaction.status ?? null,
     matched_status: donation ? status : "unmatched",
-    amount: transaction.amount ?? null,
+    amount: transactionAmount(transaction),
     currency: transaction.currency ?? null,
     transaction_date: transaction.timestamp ?? transaction.transaction_date ?? transaction.local_time ?? null,
     payer_email: transaction.email ?? transaction.user ?? null,
     raw_payload: transaction,
   }, { onConflict: "provider,provider_transaction_id" });
+  if (error) throw new Error(error.message);
 }
 
 function findDonationMatch(transaction: SumUpTransaction, donations: DonationRow[]) {
@@ -432,6 +531,19 @@ function findDonationMatch(transaction: SumUpTransaction, donations: DonationRow
   });
 }
 
+function providerTransactionIdentifier(transaction: SumUpTransaction) {
+  return transaction.id ?? transaction.transaction_id ?? transaction.transaction_code ?? null;
+}
+
+function transactionAmount(transaction: SumUpTransaction) {
+  const amount = Number(transaction.amount);
+  return Number.isFinite(amount) ? roundMoney(amount) : null;
+}
+
+function looksLikeUuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
 function mapSumUpStatus(transaction: SumUpTransaction): DonationStatus {
   const status = (transaction.simple_status ?? transaction.status ?? "").toUpperCase();
   if (status.includes("REFUND")) return "refunded";
@@ -444,7 +556,7 @@ function serviceSupabase() {
   const supabaseUrl = requiredEnv("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? secretKeyFromJson();
   if (!serviceKey) throw new Error("Missing SUPABASE_SERVICE_ROLE_KEY.");
-  return createClient<Database>(supabaseUrl, serviceKey);
+  return createClient(supabaseUrl, serviceKey);
 }
 
 function secretKeyFromJson() {

@@ -226,6 +226,22 @@ actual fun saveNotificationPreferences(preferences: NotificationPreferences) {
     defaults.setBool(preferences.classesAndEvents, "classesAndEvents")
 }
 
+actual fun scheduleDonationReturnReminder() {
+    UNUserNotificationCenter.currentNotificationCenter().requestAuthorizationWithOptions(
+        options = UNAuthorizationOptionAlert or UNAuthorizationOptionSound or UNAuthorizationOptionBadge,
+    ) { granted, _ ->
+        if (!granted) return@requestAuthorizationWithOptions
+        dispatch_async(dispatch_get_main_queue()) {
+            scheduleTimeIntervalNotification(
+                identifier = DONATION_RETURN_NOTIFICATION_IDENTIFIER,
+                timeIntervalSeconds = DONATION_RETURN_REMINDER_DELAY_SECONDS,
+                title = "Verify your donation",
+                message = "Return to Darul Ummah and enter your SumUp transaction ID.",
+            )
+        }
+    }
+}
+
 actual fun loadDarkModePreference(): Boolean? {
     val defaults = NSUserDefaults.standardUserDefaults
     return if (defaults.objectForKey(DARK_MODE_PREFERENCE_KEY) == null) {
@@ -679,9 +695,11 @@ private fun loadScheduledAnnouncementIdentifiers(): List<String> {
 
 private const val NOTIFICATION_PREFERENCES_SAVED_KEY = "notificationPreferencesSaved"
 private const val SCHEDULED_ANNOUNCEMENT_IDENTIFIERS_KEY = "scheduledAnnouncementIdentifiers"
+private const val DONATION_RETURN_NOTIFICATION_IDENTIFIER = "donation-return"
 private const val DARK_MODE_PREFERENCE_KEY = "darkModeEnabled"
 private const val AZAAN_SOUND_FILE_NAME = "azaan.caf"
 private const val FETCH_TIMEOUT_MILLIS = 10_000L
 private val PRAYER_ALERT_OFFSETS = listOf(30, 10)
 private const val CLASS_ALERT_OFFSET_MINUTES = 60
 private const val ANNOUNCEMENT_ALERT_OFFSET_MINUTES = 60
+private const val DONATION_RETURN_REMINDER_DELAY_SECONDS = 2 * 60

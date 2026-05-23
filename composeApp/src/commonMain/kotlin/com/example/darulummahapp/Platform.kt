@@ -39,6 +39,8 @@ expect fun loadNotificationPreferences(): NotificationPreferences
 
 expect fun saveNotificationPreferences(preferences: NotificationPreferences)
 
+expect fun scheduleDonationReturnReminder()
+
 expect fun loadDarkModePreference(): Boolean?
 
 expect fun saveDarkModePreference(enabled: Boolean)

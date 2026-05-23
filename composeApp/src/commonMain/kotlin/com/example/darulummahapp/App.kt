@@ -1278,6 +1278,7 @@ private fun DonateScreen() {
     var amount by rememberSaveable { mutableStateOf("") }
     var giftAidConsent by rememberSaveable { mutableStateOf(false) }
     var optionalNote by rememberSaveable { mutableStateOf("") }
+    var sumUpTransactionId by rememberSaveable { mutableStateOf("") }
     var paymentOpened by rememberSaveable { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
@@ -1397,7 +1398,8 @@ private fun DonateScreen() {
                         return@Button
                     }
                     paymentOpened = true
-                    status = "Opening SumUp. Return here after payment to save the donation record."
+                    status = "Opening SumUp. A reminder notification will ask you to return and verify the transaction ID."
+                    scheduleDonationReturnReminder()
                     openExternalUrl(donationRepository.paymentLink)
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -1406,6 +1408,19 @@ private fun DonateScreen() {
                 Text("Continue to SumUp")
             }
             if (paymentOpened) {
+                Text(
+                    text = "Return after payment and enter the SumUp transaction ID from the receipt so the payment can be verified before saving.",
+                    color = colors.muted,
+                    fontSize = 12.sp,
+                )
+                OutlinedTextField(
+                    value = sumUpTransactionId,
+                    onValueChange = { sumUpTransactionId = it.trim().take(80) },
+                    label = { Text("SumUp transaction ID") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = announcementFieldColors(),
+                    singleLine = true,
+                )
                 Button(
                     onClick = {
                         val parsedAmount = amount.toDoubleOrNull()
@@ -1421,8 +1436,12 @@ private fun DonateScreen() {
                             status = validationError
                             return@Button
                         }
+                        if (sumUpTransactionId.isBlank()) {
+                            status = "Enter the SumUp transaction ID from the payment receipt."
+                            return@Button
+                        }
                         isSubmitting = true
-                        status = "Saving paid donation record..."
+                        status = "Verifying SumUp payment..."
                         scope.launch {
                             try {
                                 val response = donationRepository.createDonation(
@@ -1433,10 +1452,11 @@ private fun DonateScreen() {
                                         postcode = postcode.trim(),
                                         amount = parsedAmount ?: 0.0,
                                         giftAidConsent = giftAidConsent,
+                                        sumUpTransactionId = sumUpTransactionId.trim(),
                                         optionalNote = optionalNote.trim().ifBlank { null },
                                     ),
                                 )
-                                status = "Paid donation saved. Reference: ${response.donationReference}"
+                                status = "Verified paid donation saved. Reference: ${response.donationReference}"
                             } catch (error: Throwable) {
                                 status = error.message ?: "Could not save the donation record."
                             } finally {
@@ -1447,7 +1467,7 @@ private fun DonateScreen() {
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isSubmitting,
                 ) {
-                    Text(if (isSubmitting) "Saving..." else "I have paid - save donation record")
+                    Text(if (isSubmitting) "Verifying..." else "Verify payment and save")
                 }
             }
         }

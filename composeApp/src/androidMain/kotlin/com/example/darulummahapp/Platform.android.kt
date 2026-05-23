@@ -172,6 +172,19 @@ actual fun saveNotificationPreferences(preferences: NotificationPreferences) {
         .apply()
 }
 
+actual fun scheduleDonationReturnReminder() {
+    val context = AndroidAppContext.applicationContext ?: return
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    scheduleNotification(
+        context = context,
+        alarmManager = alarmManager,
+        requestCode = DONATION_RETURN_NOTIFICATION_REQUEST_CODE,
+        triggerAtMillis = System.currentTimeMillis() + DONATION_RETURN_REMINDER_DELAY_MILLIS,
+        title = "Verify your donation",
+        message = "Return to Darul Ummah and enter your SumUp transaction ID.",
+    )
+}
+
 actual fun loadDarkModePreference(): Boolean? {
     val context = AndroidAppContext.applicationContext ?: return null
     val preferences = context.getSharedPreferences(NOTIFICATION_PREFERENCES_NAME, Context.MODE_PRIVATE)
@@ -439,9 +452,11 @@ private const val LEGACY_PRAYER_NOTIFICATION_REQUEST_CODE = 10_000
 private const val AZAN_NOTIFICATION_REQUEST_CODE = 25_000
 private const val CLASS_NOTIFICATION_REQUEST_CODE = 30_000
 private const val ANNOUNCEMENT_NOTIFICATION_REQUEST_CODE = 40_000
+private const val DONATION_RETURN_NOTIFICATION_REQUEST_CODE = 50_000
 private const val NOTIFICATION_PREFERENCES_NAME = "darul_ummah_notification_preferences"
 private const val SCHEDULED_ANNOUNCEMENT_CODES_KEY = "scheduled_announcement_codes"
 private const val DARK_MODE_PREFERENCE_KEY = "dark_mode_enabled"
 private val PRAYER_ALERT_OFFSETS = listOf(30, 10)
 private const val CLASS_ALERT_OFFSET_MINUTES = 60
 private const val ANNOUNCEMENT_ALERT_OFFSET_MINUTES = 60
+private const val DONATION_RETURN_REMINDER_DELAY_MILLIS = 2 * 60 * 1000L
