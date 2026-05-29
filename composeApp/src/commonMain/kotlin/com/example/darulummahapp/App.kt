@@ -1131,12 +1131,6 @@ private fun SunriseRow(sunriseTime: String) {
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text(
-                text = "From the PDF calendar",
-                color = colors.muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
         }
         Spacer(Modifier.width(10.dp))
         Text(
