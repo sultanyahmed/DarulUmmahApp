@@ -12,6 +12,7 @@ class PrayerCountdownTest {
             PrayerTime("Maghrib", "20:03", "20:08", 20 * 60 + 8),
             PrayerTime("Isha", "21:19", "21:40", 21 * 60 + 40),
         ),
+        sunriseTime = "06:00",
         jumahTime = JumahTime(khutbahTime = "13:00", salaatTime = "13:30"),
     )
 

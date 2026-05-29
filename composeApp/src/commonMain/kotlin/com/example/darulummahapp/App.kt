@@ -195,6 +195,7 @@ data class JumahTime(
 
 data class PrayerTimetable(
     val dailyPrayerTimes: List<PrayerTime>,
+    val sunriseTime: String,
     val jumahTime: JumahTime,
 )
 
@@ -347,6 +348,7 @@ private val fallbackPrayerTimetable = PrayerTimetable(
         PrayerTime("Maghrib", "20:03", "20:08", 20 * 60 + 8),
         PrayerTime("Isha", "21:19", "21:40", 21 * 60 + 40),
     ),
+    sunriseTime = "06:00",
     jumahTime = JumahTime("13:30", "13:50"),
 )
 
@@ -371,6 +373,7 @@ private fun List<CalendarPrayerTime>.prayerTimetableForDate(date: DateTimeCompon
             PrayerTime("Maghrib", prayerTime.maghribBegins, prayerTime.maghribJamaah, toMinuteOfDay(prayerTime.maghribJamaah)),
             PrayerTime("Isha", prayerTime.ishaBegins, prayerTime.ishaJamaah, toMinuteOfDay(prayerTime.ishaJamaah)),
         ),
+        sunriseTime = prayerTime.sunrise,
         jumahTime = fallbackPrayerTimetable.jumahTime,
     )
 }
@@ -668,6 +671,12 @@ fun App() {
                                         createdAnnouncement = createdAnnouncement,
                                         refreshedAnnouncements = refreshedFeed.announcements,
                                     )
+                                    updateNotificationSchedules(
+                                        preferences = notificationPreferences,
+                                        timetable = prayerTimetable,
+                                        isoDayOfWeek = isoDayOfWeek,
+                                        announcements = announcements,
+                                    )
                                     announcementStatus = refreshedFeed.status
                                     announcementSubmitStatus = "Announcement sent."
                                 } catch (error: Throwable) {
@@ -925,6 +934,7 @@ private fun HomeScreen(
         PrayerTimesList(
             currentPrayer = currentPrayer,
             prayerTimes = prayerTimetable.dailyPrayerTimes,
+            sunriseTime = prayerTimetable.sunriseTime,
         )
         HomeCalendarCard(onFullCalendarClick)
         ContactCard(mosqueContact)
@@ -1053,12 +1063,22 @@ private fun JumahCard(jumahTime: JumahTime) {
                     fontSize = 14.sp,
                 )
             }
-            Text(
-                text = formatPrayerDisplayTime(jumahTime.salaatTime),
-                color = Gold,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "Salah time",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End,
+                )
+                Text(
+                    text = formatPrayerDisplayTime(jumahTime.salaatTime),
+                    color = Gold,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.End,
+                )
+            }
         }
     }
 }
@@ -1067,6 +1087,7 @@ private fun JumahCard(jumahTime: JumahTime) {
 private fun PrayerTimesList(
     currentPrayer: PrayerTime,
     prayerTimes: List<PrayerTime>,
+    sunriseTime: String,
 ) {
     val colors = LocalAppColors.current
     InfoCard {
@@ -1082,8 +1103,49 @@ private fun PrayerTimesList(
                     prayer = prayer,
                     isCurrent = prayer.name == currentPrayer.name,
                 )
+                if (prayer.name == "Fajr") {
+                    SunriseRow(sunriseTime = sunriseTime)
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SunriseRow(sunriseTime: String) {
+    val colors = LocalAppColors.current
+    val timeColor = if (colors == DarkAppColors) Green500 else Green900
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Sunrise",
+                color = colors.text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "From the PDF calendar",
+                color = colors.muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = formatPrayerDisplayTime(sunriseTime),
+            color = timeColor,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.End,
+        )
     }
 }
 
@@ -3753,6 +3815,7 @@ internal fun parseDarulUmmahTimetable(html: String): PrayerTimetable {
                 minuteOfDay = jamaahTimes[index].minuteOfDay,
             )
         },
+        sunriseTime = bundledPrayerTimetableForToday().sunriseTime,
         jumahTime = JumahTime(
             khutbahTime = beginsTimes[5].displayTime,
             salaatTime = jamaahTimes[5].displayTime,
@@ -3779,6 +3842,7 @@ private fun parseTodayPrayerTimetableFromCalendar(html: String): PrayerTimetable
             PrayerTime("Maghrib", currentDayRow.maghribBegins, currentDayRow.maghribJamaah, toMinuteOfDay(currentDayRow.maghribJamaah)),
             PrayerTime("Isha", currentDayRow.ishaBegins, currentDayRow.ishaJamaah, toMinuteOfDay(currentDayRow.ishaJamaah)),
         ),
+        sunriseTime = currentDayRow.sunrise,
         jumahTime = fallbackPrayerTimetable.jumahTime,
     )
 }
@@ -3823,6 +3887,7 @@ private fun parseCurrentPrayerGrid(html: String): PrayerTimetable? {
             PrayerTime("Maghrib", maghribBegins.displayTime, maghribJamaah.displayTime, maghribJamaah.minuteOfDay),
             PrayerTime("Isha", ishaBegins.displayTime, ishaJamaah.displayTime, ishaJamaah.minuteOfDay),
         ),
+        sunriseTime = bundledPrayerTimetableForToday().sunriseTime,
         jumahTime = fallbackPrayerTimetable.jumahTime,
     )
 }
