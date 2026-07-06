@@ -2787,14 +2787,14 @@ private fun CalendarSelectedTimeRow(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Text(
-                text = starts,
+                text = formatPrayerDisplayTime(starts),
                 color = timeColor,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.End,
             )
             Text(
-                text = jamaah,
+                text = formatPrayerDisplayTime(jamaah),
                 color = timeColor,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
