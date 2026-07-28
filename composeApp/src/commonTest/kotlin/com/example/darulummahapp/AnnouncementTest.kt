@@ -35,6 +35,28 @@ class AnnouncementTest {
         assertNull(normalizeAnnouncementPhoneNumbers("123"))
     }
 
+    @Test
+    fun createdAnnouncementUsesTheStartDetailsEnteredInTheDraft() {
+        val serverAnnouncement = announcement(startDate = "", startTime = "")
+        val draft = AnnouncementDraft(
+            title = "Event",
+            description = "Details",
+            linkUrl = "https://darulummah.org.uk/event",
+            phoneNumbers = listOf("0207 790 5166"),
+            startDate = "01/08/2026",
+            startTime = "13:30",
+            eventDate = "01/08/2026",
+            eventTime = "17:00",
+        )
+
+        val hydratedAnnouncement = serverAnnouncement.withDraftDetails(draft)
+
+        assertEquals("01/08/2026", hydratedAnnouncement.startDate)
+        assertEquals("13:30", hydratedAnnouncement.startTime)
+        assertEquals(draft.linkUrl, hydratedAnnouncement.linkUrl)
+        assertEquals(draft.phoneNumbers, hydratedAnnouncement.phoneNumbers)
+    }
+
     private fun announcement(
         startDate: String,
         startTime: String,

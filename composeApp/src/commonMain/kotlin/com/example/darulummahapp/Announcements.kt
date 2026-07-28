@@ -113,6 +113,8 @@ private val announcementHttpClient = HttpClient()
 class AnnouncementRepository(
     private val config: SupabaseProjectConfig = loadSupabaseProjectConfig(),
 ) {
+    private val submittedDraftsByAnnouncementId = mutableMapOf<String, AnnouncementDraft>()
+
     val isConfigured: Boolean
         get() = config.isConfigured
 
@@ -130,7 +132,7 @@ class AnnouncementRepository(
 
         return flow {
             while (true) {
-                emit(loadAnnouncements(config))
+                emit(loadAnnouncements(config).withSubmittedDraftDetails())
                 delay(announcementPollIntervalMillis)
             }
         }.catch {
@@ -150,7 +152,7 @@ class AnnouncementRepository(
                 status = "Supabase is not configured.",
             )
         }
-        return loadAnnouncements(config)
+        return loadAnnouncements(config).withSubmittedDraftDetails()
     }
 
     suspend fun submitAnnouncement(
@@ -187,7 +189,14 @@ class AnnouncementRepository(
         val responseBody = response.bodyAsText()
 
         when (response.status.value) {
-            in 200..299 -> return parseCreatedAnnouncement(responseBody)
+            in 200..299 -> {
+                val createdAnnouncement = parseCreatedAnnouncement(responseBody)
+                    ?.withDraftDetails(draft)
+                if (createdAnnouncement != null) {
+                    submittedDraftsByAnnouncementId[createdAnnouncement.id] = draft
+                }
+                return createdAnnouncement
+            }
             404 -> error(missingBackendMessage())
             else -> error(parseFunctionError(responseBody) ?: "Could not send announcement.")
         }
@@ -215,10 +224,23 @@ class AnnouncementRepository(
         val responseBody = response.bodyAsText()
 
         when (response.status.value) {
-            in 200..299 -> return
+            in 200..299 -> {
+                submittedDraftsByAnnouncementId.remove(announcementId)
+                return
+            }
             404 -> error(missingBackendMessage())
             else -> error(parseFunctionError(responseBody) ?: "Could not delete announcement.")
         }
+    }
+
+    private fun AnnouncementFeed.withSubmittedDraftDetails(): AnnouncementFeed {
+        return copy(
+            announcements = announcements.map { announcement ->
+                submittedDraftsByAnnouncementId[announcement.id]
+                    ?.let(announcement::withDraftDetails)
+                    ?: announcement
+            },
+        )
     }
 }
 
@@ -271,6 +293,19 @@ private fun parseCreatedAnnouncement(responseBody: String): Announcement? {
     return runCatching {
         announcementsJson.decodeFromString<AnnouncementCreateResponse>(responseBody).announcement
     }.getOrNull()
+}
+
+internal fun Announcement.withDraftDetails(draft: AnnouncementDraft): Announcement {
+    return copy(
+        title = draft.title,
+        description = draft.description,
+        linkUrl = draft.linkUrl,
+        phoneNumbers = draft.phoneNumbers,
+        startDate = draft.startDate,
+        startTime = draft.startTime,
+        eventDate = draft.eventDate,
+        eventTime = draft.eventTime,
+    )
 }
 
 private fun missingBackendMessage(): String {
