@@ -38,6 +38,8 @@ data class Announcement(
     val title: String,
     val description: String,
     @SerialName("media_url") val mediaUrl: String? = null,
+    @SerialName("link_url") val linkUrl: String? = null,
+    @SerialName("phone_numbers") val phoneNumbers: List<String> = emptyList(),
     @SerialName("start_date") val startDate: String = "",
     @SerialName("start_time") val startTime: String = "",
     @SerialName("event_date") val eventDate: String = "",
@@ -49,6 +51,8 @@ data class Announcement(
 data class AnnouncementDraft(
     val title: String,
     val description: String,
+    val linkUrl: String? = null,
+    val phoneNumbers: List<String> = emptyList(),
     val startDate: String,
     val startTime: String,
     val eventDate: String,
@@ -70,6 +74,8 @@ expect fun platformDecodeBase64(value: ByteArray): ByteArray
 private data class AnnouncementFunctionRequest(
     val title: String,
     val description: String,
+    val linkUrl: String? = null,
+    val phoneNumbers: List<String> = emptyList(),
     val startDate: String,
     val startTime: String,
     val eventDate: String,
@@ -165,6 +171,8 @@ class AnnouncementRepository(
                     AnnouncementFunctionRequest(
                         title = draft.title,
                         description = draft.description,
+                        linkUrl = draft.linkUrl,
+                        phoneNumbers = draft.phoneNumbers,
                         startDate = draft.startDate,
                         startTime = draft.startTime,
                         eventDate = draft.eventDate,

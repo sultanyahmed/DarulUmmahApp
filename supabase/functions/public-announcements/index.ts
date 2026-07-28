@@ -11,6 +11,8 @@ type AnnouncementRow = {
   title: string;
   description: string;
   media_url: string | null;
+  link_url: string | null;
+  phone_numbers: string[];
   start_date: string;
   start_time: string;
   event_date: string;
@@ -54,7 +56,9 @@ Deno.serve(async (request) => {
   const supabase = createClient<Database>(supabaseUrl, anonKey);
   const { data, error } = await supabase
     .from("announcements")
-    .select("id,title,description,media_url,start_date,start_time,event_date,event_time,created_at")
+    .select(
+      "id,title,description,media_url,link_url,phone_numbers,start_date,start_time,event_date,event_time,created_at",
+    )
     .gt("expires_at", nowIso)
     .order("created_at", { ascending: false });
 

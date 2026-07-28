@@ -14,6 +14,8 @@ type AnnouncementRow = {
   description: string;
   media_url: string | null;
   media_path: string | null;
+  link_url: string | null;
+  phone_numbers: string[];
   start_date: string;
   start_time: string;
   event_date: string;
@@ -260,6 +262,43 @@ function readBodyString(body: AnnouncementRequestBody, ...keys: string[]) {
   return "";
 }
 
+function readBodyStringList(body: AnnouncementRequestBody, ...keys: string[]) {
+  for (const key of keys) {
+    const value = body[key];
+    if (Array.isArray(value)) {
+      return value.filter((item): item is string => typeof item === "string");
+    }
+    if (typeof value === "string") {
+      return value.split(/[,;\n]+/);
+    }
+  }
+  return [];
+}
+
+function normalizeAnnouncementLink(value: string) {
+  if (!value) return null;
+  const withScheme = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+  try {
+    const url = new URL(withScheme);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(".")
+      ? url.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeAnnouncementPhoneNumbers(values: string[]) {
+  const numbers = [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+  if (numbers.length > 10) return null;
+  return numbers.every((number) => {
+    const digitCount = number.replace(/\D/g, "").length;
+    return digitCount >= 7 && digitCount <= 15 && /^[\d +().-]+$/.test(number);
+  })
+    ? numbers
+    : null;
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -317,6 +356,8 @@ Deno.serve(async (request) => {
 
   const title = readBodyString(body, "title");
   const description = readBodyString(body, "description");
+  const linkUrlInput = readBodyString(body, "linkUrl", "link_url");
+  const phoneNumberInputs = readBodyStringList(body, "phoneNumbers", "phone_numbers");
   const startDate = readBodyString(body, "startDate", "start_date");
   const startTime = readBodyString(body, "startTime", "start_time");
   const eventDate = readBodyString(body, "eventDate", "event_date", "expiryDate", "expiry_date");
@@ -333,6 +374,8 @@ Deno.serve(async (request) => {
   const normalizedStartTime = normalizeAnnouncementTime(startTime);
   const normalizedEventDate = normalizeAnnouncementDate(eventDate);
   const normalizedEventTime = normalizeAnnouncementTime(eventTime);
+  const normalizedLinkUrl = normalizeAnnouncementLink(linkUrlInput);
+  const normalizedPhoneNumbers = normalizeAnnouncementPhoneNumbers(phoneNumberInputs);
   let mediaUrl: string | null = null;
   let mediaPath: string | null = null;
   const startsAt = parseLondonDateTimeAsUtc(startDate, startTime);
@@ -352,6 +395,12 @@ Deno.serve(async (request) => {
   }
   if (expiresAt.getTime() <= startsAt.getTime()) {
     return jsonResponse({ error: "Expiry time must be after the start time." }, 400);
+  }
+  if (linkUrlInput && !normalizedLinkUrl) {
+    return jsonResponse({ error: "Announcement link must be a valid HTTP or HTTPS URL." }, 400);
+  }
+  if (!normalizedPhoneNumbers) {
+    return jsonResponse({ error: "Announcement phone numbers are invalid." }, 400);
   }
 
   if (mediaBase64) {
@@ -392,6 +441,8 @@ Deno.serve(async (request) => {
       description,
       media_url: mediaUrl,
       media_path: mediaPath,
+      link_url: normalizedLinkUrl,
+      phone_numbers: normalizedPhoneNumbers,
       start_date: normalizedStartDate,
       start_time: normalizedStartTime,
       start_at: startsAt.toISOString(),
@@ -399,7 +450,9 @@ Deno.serve(async (request) => {
       event_time: normalizedEventTime,
       expires_at: expiresAt.toISOString(),
     })
-    .select("id,title,description,media_url,start_date,start_time,event_date,event_time,created_at")
+    .select(
+      "id,title,description,media_url,link_url,phone_numbers,start_date,start_time,event_date,event_time,created_at",
+    )
     .single();
 
   if (error) {

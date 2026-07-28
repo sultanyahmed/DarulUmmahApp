@@ -194,7 +194,7 @@ private fun scheduleAuthorizedNotifications(
                 identifier = identifier,
                 components = reminderComponents,
                 title = "${announcement.title} in 1 hour",
-                message = "Starts at ${announcement.startTime}.",
+                message = "Starts at ${formatPrayerDisplayTime(announcement.startTime)}.",
             )
             identifier
         }
@@ -621,6 +621,7 @@ private fun announcementReminderComponents(
     }
     if (!isFutureDateTime(year, month, day, hour, minute)) return null
     return NSDateComponents().apply {
+        timeZone = NSTimeZone.timeZoneWithName(tzName = MOSQUE_TIME_ZONE_ID)
         this.year = year.toLong()
         this.month = month.toLong()
         this.day = day.toLong()

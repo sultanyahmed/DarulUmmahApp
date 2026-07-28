@@ -13,7 +13,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Calendar
 import java.util.TimeZone
-import kotlin.math.absoluteValue
 
 internal object AndroidAppContext {
     var applicationContext: Context? = null
@@ -140,7 +139,7 @@ actual fun updateNotificationSchedules(
                 requestCode = requestCode,
                 triggerAtMillis = triggerAtMillis,
                 title = "${announcement.title} in 1 hour",
-                message = "Starts at ${announcement.startTime}.",
+                message = "Starts at ${formatPrayerDisplayTime(announcement.startTime)}.",
             )
             requestCode
         }
@@ -341,7 +340,7 @@ private fun cancelScheduledNotifications(
 private fun nextTriggerMillis(minuteOfDay: Int): Long {
     val normalizedMinuteOfDay = ((minuteOfDay % (24 * 60)) + (24 * 60)) % (24 * 60)
     val now = Calendar.getInstance()
-    val trigger = Calendar.getInstance().apply {
+    val trigger = Calendar.getInstance(TimeZone.getTimeZone(MOSQUE_TIME_ZONE_ID)).apply {
         set(Calendar.HOUR_OF_DAY, normalizedMinuteOfDay / 60)
         set(Calendar.MINUTE, normalizedMinuteOfDay % 60)
         set(Calendar.SECOND, 0)
@@ -395,7 +394,7 @@ private fun announcementReminderTriggerMillis(
     val year = dateParts[2].toIntOrNull() ?: return null
     val hour = timeParts[0].toIntOrNull() ?: return null
     val minute = timeParts[1].toIntOrNull() ?: return null
-    val trigger = Calendar.getInstance().apply {
+    val trigger = Calendar.getInstance(TimeZone.getTimeZone(MOSQUE_TIME_ZONE_ID)).apply {
         set(Calendar.YEAR, year)
         set(Calendar.MONTH, month - 1)
         set(Calendar.DAY_OF_MONTH, day)
@@ -429,7 +428,7 @@ private fun classReminderRequestCode(classIndex: Int): Int {
 }
 
 private fun announcementReminderRequestCode(announcementId: String): Int {
-    return ANNOUNCEMENT_NOTIFICATION_REQUEST_CODE + (announcementId.hashCode().absoluteValue % 10_000)
+    return ANNOUNCEMENT_NOTIFICATION_REQUEST_CODE + ((announcementId.hashCode() and Int.MAX_VALUE) % 10_000)
 }
 
 private fun saveScheduledAnnouncementRequestCodes(context: Context, requestCodes: List<Int>) {

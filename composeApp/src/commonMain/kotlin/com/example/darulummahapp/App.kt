@@ -3001,6 +3001,8 @@ private fun AddAnnouncementCard(
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var linkUrl by remember { mutableStateOf("") }
+    var phoneNumbers by remember { mutableStateOf("") }
     var selectedImage by remember { mutableStateOf<PickedAnnouncementImage?>(null) }
     var startDate by remember { mutableStateOf("") }
     var startTime by remember { mutableStateOf(announcementTimeOptions.first()) }
@@ -3035,6 +3037,24 @@ private fun AddAnnouncementCard(
                 modifier = Modifier.fillMaxWidth(),
                 colors = announcementFieldColors(),
                 minLines = 3,
+            )
+            OutlinedTextField(
+                value = linkUrl,
+                onValueChange = { linkUrl = it },
+                label = { Text("Link (optional)") },
+                placeholder = { Text("https://example.com") },
+                modifier = Modifier.fillMaxWidth(),
+                colors = announcementFieldColors(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = phoneNumbers,
+                onValueChange = { phoneNumbers = it },
+                label = { Text("Phone number(s) (optional)") },
+                placeholder = { Text("Separate multiple numbers with commas") },
+                modifier = Modifier.fillMaxWidth(),
+                colors = announcementFieldColors(),
+                minLines = 2,
             )
             OutlinedTextField(
                 value = selectedImage?.fileName ?: "",
@@ -3201,6 +3221,8 @@ private fun AddAnnouncementCard(
                     val draft = buildAnnouncementDraft(
                         title = title,
                         description = description,
+                        linkUrl = linkUrl,
+                        phoneNumbers = phoneNumbers,
                         startDate = startDate,
                         startTime = startTime,
                         eventDate = eventDate,
@@ -3208,7 +3230,7 @@ private fun AddAnnouncementCard(
                         selectedImage = selectedImage,
                     )
                     if (draft == null) {
-                        localError = "Fill in title, description, valid start date/time, and valid expiry date/time."
+                        localError = "Check the required fields and make sure any link or phone numbers are valid."
                         return@Button
                     }
                     if (password.isBlank()) {
@@ -3222,6 +3244,8 @@ private fun AddAnnouncementCard(
                             onSubmitAnnouncement(draft, password)
                             title = ""
                             description = ""
+                            linkUrl = ""
+                            phoneNumbers = ""
                             selectedImage = null
                             startDate = ""
                             startTime = announcementTimeOptions.first()
@@ -3249,9 +3273,11 @@ private fun AnnouncementRow(
     onDelete: (() -> Unit)? = null,
 ) {
     val mediaUrl = announcement.mediaUrl?.takeIf { it.isNotBlank() }
+    val linkUrl = announcement.linkUrl?.takeIf { it.isNotBlank() }
+    val phoneNumbers = announcement.phoneNumbers.filter { it.isNotBlank() }
     ScheduleRow(
         title = announcement.title,
-        meta = "Starts ${announcement.startDate} at ${announcement.startTime}",
+        meta = announcementStartLabel(announcement),
         detail = announcement.description,
         mediaUrl = mediaUrl,
         onMediaClick = onMediaClick,
@@ -3259,6 +3285,27 @@ private fun AnnouncementRow(
             add("Expires ${announcement.eventDate} at ${announcement.eventTime}")
             if (mediaUrl != null) add("Photo attached")
         }.joinToString(" • "),
+        supplementalContent = if (linkUrl != null || phoneNumbers.isNotEmpty()) {
+            {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    linkUrl?.let { url ->
+                        TextButton(onClick = { openExternalUrl(url) }) {
+                            Text("Open announcement link")
+                        }
+                    }
+                    phoneNumbers.forEach { phoneNumber ->
+                        TextButton(onClick = { openPhoneNumber(phoneNumber) }) {
+                            Text("Call $phoneNumber")
+                        }
+                    }
+                }
+            }
+        } else {
+            null
+        },
         action = onDelete?.let { deleteAction ->
             {
                 TextButton(
@@ -3280,6 +3327,7 @@ private fun ScheduleRow(
     mediaUrl: String? = null,
     onMediaClick: ((String) -> Unit)? = null,
     footer: String? = null,
+    supplementalContent: (@Composable () -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
@@ -3324,6 +3372,7 @@ private fun ScheduleRow(
                 fontWeight = FontWeight.SemiBold,
             )
         }
+        supplementalContent?.invoke()
         action?.invoke()
     }
 }
@@ -3476,6 +3525,8 @@ private fun announcementFieldColors() = OutlinedTextFieldDefaults.colors(
 private fun buildAnnouncementDraft(
     title: String,
     description: String,
+    linkUrl: String,
+    phoneNumbers: String,
     startDate: String,
     startTime: String,
     eventDate: String,
@@ -3484,6 +3535,8 @@ private fun buildAnnouncementDraft(
 ): AnnouncementDraft? {
     val trimmedTitle = title.trim()
     val trimmedDescription = description.trim()
+    val normalizedLinkUrl = normalizeAnnouncementLink(linkUrl)
+    val normalizedPhoneNumbers = normalizeAnnouncementPhoneNumbers(phoneNumbers)
     val normalizedStartDate = normalizeAnnouncementDate(startDate)
     val normalizedStartTime = normalizeAnnouncementTime(startTime)
     val normalizedExpiryDate = normalizeAnnouncementDate(eventDate)
@@ -3491,6 +3544,8 @@ private fun buildAnnouncementDraft(
     if (
         trimmedTitle.isBlank() ||
         trimmedDescription.isBlank() ||
+        (linkUrl.isNotBlank() && normalizedLinkUrl == null) ||
+        (phoneNumbers.isNotBlank() && normalizedPhoneNumbers == null) ||
         normalizedStartDate == null ||
         normalizedStartTime == null ||
         normalizedExpiryDate == null ||
@@ -3499,6 +3554,8 @@ private fun buildAnnouncementDraft(
     return AnnouncementDraft(
         title = trimmedTitle,
         description = trimmedDescription,
+        linkUrl = normalizedLinkUrl,
+        phoneNumbers = normalizedPhoneNumbers.orEmpty(),
         startDate = normalizedStartDate,
         startTime = normalizedStartTime,
         eventDate = normalizedExpiryDate,
@@ -3507,6 +3564,57 @@ private fun buildAnnouncementDraft(
         mediaMimeType = selectedImage?.mimeType,
         mediaFileName = selectedImage?.fileName,
     )
+}
+
+internal fun normalizeAnnouncementLink(value: String): String? {
+    val trimmed = value.trim()
+    if (trimmed.isBlank()) return null
+    val withScheme = if (
+        trimmed.startsWith("https://", ignoreCase = true) ||
+        trimmed.startsWith("http://", ignoreCase = true)
+    ) {
+        trimmed
+    } else {
+        "https://$trimmed"
+    }
+    val hostAndPath = withScheme.substringAfter("://")
+    val host = hostAndPath.substringBefore('/').substringBefore('?').substringBefore('#')
+    return withScheme.takeIf {
+        host.contains('.') &&
+            !host.startsWith('.') &&
+            !host.endsWith('.') &&
+            !it.any(Char::isWhitespace)
+    }
+}
+
+internal fun normalizeAnnouncementPhoneNumbers(value: String): List<String>? {
+    if (value.isBlank()) return emptyList()
+    val phoneNumbers = value
+        .split(Regex("""[,;\n]+"""))
+        .map(String::trim)
+        .filter(String::isNotBlank)
+        .distinct()
+    if (phoneNumbers.isEmpty() || phoneNumbers.size > 10) return null
+    return phoneNumbers.takeIf { numbers ->
+        numbers.all { number ->
+            number.count(Char::isDigit) in 7..15 &&
+                number.all { character ->
+                    character.isDigit() || character in " +()-."
+                }
+        }
+    }
+}
+
+internal fun announcementStartLabel(announcement: Announcement): String {
+    val date = announcement.startDate.trim()
+    val time = announcement.startTime.trim()
+    return when {
+        date.isNotBlank() && time.isNotBlank() ->
+            "Starts at ${formatPrayerDisplayTime(time)} on $date"
+        time.isNotBlank() -> "Starts at ${formatPrayerDisplayTime(time)}"
+        date.isNotBlank() -> "Starts on $date"
+        else -> "Start time unavailable"
+    }
 }
 
 private fun normalizeAnnouncementDate(value: String): String? {
