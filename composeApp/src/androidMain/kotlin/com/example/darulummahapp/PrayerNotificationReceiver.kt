@@ -58,6 +58,7 @@ class PrayerNotificationReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .apply {
                 if (playAzan && !muteAzan && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    @Suppress("DEPRECATION")
                     setSound(azanSoundUri(context))
                 }
             }

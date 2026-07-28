@@ -4248,7 +4248,6 @@ private fun firstJsonString(
         is JsonPrimitive -> element.contentOrNull?.takeIf(predicate)
         is JsonObject -> element.values.firstNotNullOfOrNull { firstJsonString(it, predicate) }
         is JsonArray -> element.firstNotNullOfOrNull { firstJsonString(it, predicate) }
-        else -> null
     }
 }
 
