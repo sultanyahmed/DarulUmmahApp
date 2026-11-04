@@ -349,7 +349,7 @@ private val fallbackPrayerTimetable = PrayerTimetable(
         PrayerTime("Isha", "21:19", "21:40", 21 * 60 + 40),
     ),
     sunriseTime = "06:00",
-    jumahTime = JumahTime("13:30", "13:50"),
+    jumahTime = JumahTime("12:40", "13:00"),
 )
 
 private fun bundledPrayerTimetableForToday(): PrayerTimetable {
@@ -454,6 +454,11 @@ internal fun classSessionDisplayTime(
     session: ClassSession,
     date: DateTimeComponents = currentDateTimeComponents(),
 ): String {
+    if (session.title == "Tarteel Class") {
+        val prayerName = if (isBritishSummerTime(date)) "Asr" else "Isha"
+        val prayer = bundledPrayerTimetableForToday().dailyPrayerTimes.firstOrNull { it.name == prayerName }
+        if (prayer != null) return formatPrayerDisplayTime(addMinutesToClockTime(prayer.jamaahTime, 15))
+    }
     return shiftClassTimeForLondonSeason(session.bstTime, date)
 }
 
@@ -461,7 +466,17 @@ internal fun classSessionReminderMinuteOfDay(
     session: ClassSession,
     date: DateTimeComponents = currentDateTimeComponents(),
 ): Int? {
+    if (session.title == "Tarteel Class") {
+        val prayerName = if (isBritishSummerTime(date)) "Asr" else "Isha"
+        val prayer = bundledPrayerTimetableForToday().dailyPrayerTimes.firstOrNull { it.name == prayerName }
+        if (prayer != null) return toMinuteOfDay(addMinutesToClockTime(prayer.jamaahTime, 15))
+    }
     return session.reminderMinuteOfDay?.let { shiftClassMinuteForLondonSeason(it, date) }
+}
+
+private fun addMinutesToClockTime(time: String, minutes: Int): String {
+    val totalMinutes = (toMinuteOfDay(time) + minutes) % (24 * 60)
+    return "%02d:%02d".format(totalMinutes / 60, totalMinutes % 60)
 }
 
 internal fun isBritishSummerTime(date: DateTimeComponents): Boolean {

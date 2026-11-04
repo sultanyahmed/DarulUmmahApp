@@ -91,8 +91,8 @@ android {
         applicationId = "com.sultanyahmed.darulummahapp"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 11
-        versionName = "1.0.7"
+        versionCode = 13
+        versionName = "1.0.9"
         buildConfigField(
             "String",
             "SUPABASE_URL",
