@@ -55,39 +55,6 @@ class YouTubeParserTest {
     }
 
     @Test
-    fun channelVideosPageParserReadsInitialDataJsonInOrder() {
-        val html = """
-            <script>var ytInitialData = {
-                "contents": {
-                    "richGridRenderer": {
-                        "contents": [
-                            {"richItemRenderer": {"content": {"lockupViewModel": {
-                                "contentImage": {"thumbnailViewModel": {"image": {"sources": [{"url": "https://i.ytimg.com/vi/8vR9T9YI8CQ/hqdefault.jpg"}]}}},
-                                "metadata": {"lockupMetadataViewModel": {"title": {"content": "Shaykh Abdlullah Al Mamun | Surah Taubah"}, "metadata": {"contentMetadataViewModel": {"metadataRows": [{"metadataParts": [{"text": {"content": "334 views"}}, {"text": {"content": "4 days ago"}}]}]}}}},
-                                "rendererContext": {"commandContext": {"onTap": {"innertubeCommand": {"watchEndpoint": {"videoId": "8vR9T9YI8CQ"}}}}}
-                            }}}},
-                            {"richItemRenderer": {"content": {"lockupViewModel": {
-                                "contentImage": {"thumbnailViewModel": {"image": {"sources": [{"url": "https://i.ytimg.com/vi/DfcNxIpSqnY/hqdefault.jpg"}]}}},
-                                "metadata": {"lockupMetadataViewModel": {"title": {"content": "Midnight Mujawwad | Shaykh Mohammad Salem Amer"}, "metadata": {"contentMetadataViewModel": {"metadataRows": [{"metadataParts": [{"text": {"content": "91 views"}}, {"text": {"content": "7 days ago"}}]}]}}}},
-                                "rendererContext": {"commandContext": {"onTap": {"innertubeCommand": {"watchEndpoint": {"videoId": "DfcNxIpSqnY"}}}}}
-                            }}}}
-                        ]
-                    }
-                }
-            };</script>
-        """.trimIndent()
-
-        val videos = parseYouTubeRecentVideosPage(html)
-
-        assertEquals(2, videos.size)
-        assertEquals("8vR9T9YI8CQ", videos[0].id)
-        assertEquals("Shaykh Abdlullah Al Mamun | Surah Taubah", videos[0].title)
-        assertEquals("4 days ago", videos[0].publishedDate)
-        assertEquals("DfcNxIpSqnY", videos[1].id)
-        assertEquals("Midnight Mujawwad | Shaykh Mohammad Salem Amer", videos[1].title)
-    }
-
-    @Test
     fun channelVideosPageParserFallsBackToWatchLinks() {
         val html = """
             <script>

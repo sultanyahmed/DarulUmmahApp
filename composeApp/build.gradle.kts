@@ -91,8 +91,8 @@ android {
         applicationId = "com.sultanyahmed.darulummahapp"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 13
-        versionName = "1.0.9"
+        versionCode = 14
+        versionName = "1.1.0"
         buildConfigField(
             "String",
             "SUPABASE_URL",
@@ -121,7 +121,11 @@ android {
     }
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             if (hasReleaseSigningConfig) {
                 signingConfig = signingConfigs.getByName("release")
             }

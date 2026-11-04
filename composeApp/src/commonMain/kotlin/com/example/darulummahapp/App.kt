@@ -476,7 +476,9 @@ internal fun classSessionReminderMinuteOfDay(
 
 private fun addMinutesToClockTime(time: String, minutes: Int): String {
     val totalMinutes = (toMinuteOfDay(time) + minutes) % (24 * 60)
-    return "%02d:%02d".format(totalMinutes / 60, totalMinutes % 60)
+    val hours = (totalMinutes / 60).toString().padStart(2, '0')
+    val minutesPart = (totalMinutes % 60).toString().padStart(2, '0')
+    return "$hours:$minutesPart"
 }
 
 internal fun isBritishSummerTime(date: DateTimeComponents): Boolean {
