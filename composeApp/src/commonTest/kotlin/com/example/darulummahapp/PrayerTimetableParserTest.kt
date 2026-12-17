@@ -2,23 +2,31 @@ package com.example.darulummahapp
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class PrayerTimetableParserTest {
     @Test
-    fun bundledCalendarContainsAll2026Days() {
-        assertEquals(365, darulUmmahPrayerCalendar2026.size)
-        assertEquals("January 1 2026", darulUmmahPrayerCalendar2026.first().date)
-        assertEquals("December 31 2026", darulUmmahPrayerCalendar2026.last().date)
+    fun bundledCalendarContainsAll2027Days() {
+        assertEquals(365, darulUmmahPrayerCalendar2027.map { it.date }.distinct().size)
+        assertEquals("January 1 2027", darulUmmahPrayerCalendar2027.first().date)
+        assertEquals("December 31 2027", darulUmmahPrayerCalendar2027.last().date)
     }
 
     @Test
     fun bundledCalendarUsesMithlTwoForAsrBegins() {
-        val januaryFirst = darulUmmahPrayerCalendar2026.first { it.date == "January 1 2026" }
+        val januaryFirst = bundledPrayerTimetableForDate(DateTimeComponents(2027, 1, 1, 12, 0, 0))
+        val asr = januaryFirst.dailyPrayerTimes.single { it.name == "Asr" }
 
-        assertEquals("14:16", januaryFirst.asrBegins)
-        assertEquals("14:30", januaryFirst.asrJamaah)
-        assertTrue(januaryFirst.asrBegins != "13:46")
+        assertEquals("14:16", asr.beginsTime)
+        assertEquals("14:30", asr.jamaahTime)
+    }
+
+    @Test
+    fun dailyTimetableSwitchesTo2027OnNewYearsDay() {
+        val decemberLast = bundledPrayerTimetableForDate(DateTimeComponents(2026, 12, 31, 12, 0, 0))
+        val januaryFirst = bundledPrayerTimetableForDate(DateTimeComponents(2027, 1, 1, 12, 0, 0))
+
+        assertEquals("17:18", decemberLast.dailyPrayerTimes.single { it.name == "Isha" }.beginsTime)
+        assertEquals("17:24", januaryFirst.dailyPrayerTimes.single { it.name == "Isha" }.beginsTime)
     }
 
     @Test

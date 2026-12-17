@@ -4,8 +4,8 @@
 
 - App name: `Darul Ummah Shadwell`
 - Android package name: `com.sultanyahmed.darulummahapp`
-- Current version: `1.0.0`
-- Current version code: `1`
+- Current version: `1.1.1`
+- Current version code: `15`
 - Minimum Android version: API 24
 - Target Android version: API 36
 

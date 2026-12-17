@@ -352,9 +352,13 @@ private val fallbackPrayerTimetable = PrayerTimetable(
     jumahTime = JumahTime("12:40", "13:00"),
 )
 
-private fun bundledPrayerTimetableForToday(): PrayerTimetable {
-    val today = currentDateTimeComponents()
-    return darulUmmahPrayerCalendar2026.prayerTimetableForDate(today) ?: fallbackPrayerTimetable
+internal fun bundledPrayerTimetableForDate(date: DateTimeComponents): PrayerTimetable {
+    val calendar = when (date.year) {
+        2026 -> darulUmmahPrayerCalendar2026YearEnd
+        DarulUmmahPrayerCalendarYear -> darulUmmahPrayerCalendar2027
+        else -> return fallbackPrayerTimetable
+    }
+    return calendar.prayerTimetableForDate(date) ?: fallbackPrayerTimetable
 }
 
 private fun List<CalendarPrayerTime>.prayerTimetableForDate(date: DateTimeComponents): PrayerTimetable? {
@@ -456,7 +460,7 @@ internal fun classSessionDisplayTime(
 ): String {
     if (session.title == "Tarteel Class") {
         val prayerName = if (isBritishSummerTime(date)) "Asr" else "Isha"
-        val prayer = bundledPrayerTimetableForToday().dailyPrayerTimes.firstOrNull { it.name == prayerName }
+        val prayer = bundledPrayerTimetableForDate(currentDateTimeComponents()).dailyPrayerTimes.firstOrNull { it.name == prayerName }
         if (prayer != null) return formatPrayerDisplayTime(addMinutesToClockTime(prayer.jamaahTime, 15))
     }
     return shiftClassTimeForLondonSeason(session.bstTime, date)
@@ -468,7 +472,7 @@ internal fun classSessionReminderMinuteOfDay(
 ): Int? {
     if (session.title == "Tarteel Class") {
         val prayerName = if (isBritishSummerTime(date)) "Asr" else "Isha"
-        val prayer = bundledPrayerTimetableForToday().dailyPrayerTimes.firstOrNull { it.name == prayerName }
+        val prayer = bundledPrayerTimetableForDate(currentDateTimeComponents()).dailyPrayerTimes.firstOrNull { it.name == prayerName }
         if (prayer != null) return toMinuteOfDay(addMinutesToClockTime(prayer.jamaahTime, 15))
     }
     return session.reminderMinuteOfDay?.let { shiftClassMinuteForLondonSeason(it, date) }
@@ -564,10 +568,10 @@ fun App() {
         var minuteOfDay by remember { mutableIntStateOf(currentMinuteOfDay()) }
         var secondOfDay by remember { mutableIntStateOf(currentSecondOfDay()) }
         var isoDayOfWeek by remember { mutableIntStateOf(currentIsoDayOfWeek()) }
-        var prayerTimetable by remember { mutableStateOf(bundledPrayerTimetableForToday()) }
+        var prayerTimetable by remember { mutableStateOf(bundledPrayerTimetableForDate(currentDateTimeComponents())) }
         var notificationPreferences by remember { mutableStateOf(loadNotificationPreferences()) }
         var updateStatus by remember {
-            mutableStateOf("Using the bundled Darul Ummah $DarulUmmahPrayerCalendarYear calendar.")
+            mutableStateOf("Using the bundled Darul Ummah prayer timetable.")
         }
         var refreshKey by remember { mutableIntStateOf(0) }
         var announcements by remember { mutableStateOf<List<Announcement>>(emptyList()) }
@@ -587,8 +591,8 @@ fun App() {
                 minuteOfDay = now.hour * 60 + now.minute
                 secondOfDay = now.hour * 60 * 60 + now.minute * 60 + now.second
                 isoDayOfWeek = currentIsoDayOfWeek()
-                val currentTimetable = darulUmmahPrayerCalendar2026.prayerTimetableForDate(now)
-                if (currentTimetable != null && currentTimetable != prayerTimetable) {
+                val currentTimetable = bundledPrayerTimetableForDate(now)
+                if (currentTimetable != prayerTimetable) {
                     prayerTimetable = currentTimetable
                 }
                 delay(1_000)
@@ -597,8 +601,8 @@ fun App() {
 
         LaunchedEffect(refreshKey) {
             if (refreshKey == 0) return@LaunchedEffect
-            prayerTimetable = bundledPrayerTimetableForToday()
-            updateStatus = "Reloaded from the bundled Darul Ummah $DarulUmmahPrayerCalendarYear calendar."
+            prayerTimetable = bundledPrayerTimetableForDate(currentDateTimeComponents())
+            updateStatus = "Reloaded from the bundled Darul Ummah prayer timetable."
         }
 
         LaunchedEffect(notificationPreferences, prayerTimetable, isoDayOfWeek, announcements) {
@@ -702,7 +706,7 @@ fun App() {
                             },
                         )
                         AppScreen.FullCalendar -> FullCalendarTimetableScreen(
-                            timetable = darulUmmahPrayerCalendar2026,
+                            timetable = darulUmmahPrayerCalendar2027,
                             status = "Showing the Darul Ummah $DarulUmmahPrayerCalendarYear PDF calendar.",
                             onBack = { screen = AppScreen.Home },
                         )
@@ -969,7 +973,7 @@ private fun HomeCalendarCard(
     val colors = LocalAppColors.current
     InfoCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionTitle("2026 PDF calendar")
+            SectionTitle("$DarulUmmahPrayerCalendarYear prayer calendar")
             Text(
                 text = "The home times and full calendar use the Darul Ummah PDF calendar. Asr begins uses Mithl 2.",
                 color = colors.muted,
@@ -3934,7 +3938,7 @@ internal fun parseDarulUmmahTimetable(html: String): PrayerTimetable {
                 minuteOfDay = jamaahTimes[index].minuteOfDay,
             )
         },
-        sunriseTime = bundledPrayerTimetableForToday().sunriseTime,
+        sunriseTime = bundledPrayerTimetableForDate(currentDateTimeComponents()).sunriseTime,
         jumahTime = JumahTime(
             khutbahTime = beginsTimes[5].displayTime,
             salaatTime = jamaahTimes[5].displayTime,
@@ -4006,7 +4010,7 @@ private fun parseCurrentPrayerGrid(html: String): PrayerTimetable? {
             PrayerTime("Maghrib", maghribBegins.displayTime, maghribJamaah.displayTime, maghribJamaah.minuteOfDay),
             PrayerTime("Isha", ishaBegins.displayTime, ishaJamaah.displayTime, ishaJamaah.minuteOfDay),
         ),
-        sunriseTime = bundledPrayerTimetableForToday().sunriseTime,
+        sunriseTime = bundledPrayerTimetableForDate(currentDateTimeComponents()).sunriseTime,
         jumahTime = fallbackPrayerTimetable.jumahTime,
     )
 }
